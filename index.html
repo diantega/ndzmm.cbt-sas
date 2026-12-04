@@ -5657,8 +5657,6 @@
       const mode = document.getElementById('genPassModeSelect').value;
       const targetStudents = filterStudentsByClassId(clsId, 'genPassClassSelect');
 
-      const targetStudents = filterStudentsByClassId(clsId);
-
       if (targetStudents.length === 0) {
         showToast('Tidak ada siswa pada kelas yang dipilih.', 'warning');
         return;
