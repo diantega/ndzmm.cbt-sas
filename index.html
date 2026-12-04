@@ -5367,7 +5367,7 @@
       const allStudents = (STATE.master.students || []).map(normalizeStudentRecord);
       if (!clsId || String(clsId).trim() === '') return allStudents;
 
-      const targetStudents = filterStudentsByClassId(clsId);
+      const targetId = String(clsId).trim();
       const selectedClsObj = (STATE.master.classes || []).find(
         c => String(c.ClassID || c.class_id || c.id).trim() === targetId
       );
@@ -5387,8 +5387,7 @@
         }
       }
 
-      // Ambil juga teks dari <option> yang sedang dipilih sebagai cadangan pencocokan
-      const selectEl = document.getElementById('printCardClassSelect');
+      const selectEl = document.getElementById('printCardClassSelect') || document.getElementById('genPassClassSelect');
       if (selectEl && selectEl.selectedIndex > 0) {
         const optText = selectEl.options[selectEl.selectedIndex].text.split('(')[0].trim().toLowerCase();
         if (optText) {
@@ -5402,11 +5401,8 @@
         const sClassName = String(s.ClassName || '').trim().toLowerCase();
         const sToken = normalizeClassToken(sClassName || s.GradeLevel);
 
-        // 1. Cocok berdasarkan ClassID persis
         if (sClassId !== '' && sClassId === targetId) return true;
-        // 2. Cocok berdasarkan nama kelas persis (case-insensitive)
         if (sClassName !== '' && targetNames.has(sClassName)) return true;
-        // 3. Cocok berdasarkan normalisasi nama/tingkat kelas (misal "Kelas 1" == "1" == "I")
         if (sToken !== '' && targetTokens.has(sToken)) return true;
 
         return false;
@@ -5649,12 +5645,6 @@
       const mode = document.getElementById('genPassModeSelect').value;
 
       const targetStudents = filterStudentsByClassId(clsId);
-        if (!clsId) return true;
-        const selectedClsObj = STATE.master.classes.find(c => String(c.ClassID) === String(clsId));
-        const matchId = String(s.ClassID).trim() === String(clsId).trim();
-        const matchName = selectedClsObj && String(s.ClassName).trim().toLowerCase() === String(selectedClsObj.ClassName).trim().toLowerCase();
-        return matchId || matchName;
-      });
 
       if (targetStudents.length === 0) {
         showToast('Tidak ada siswa pada kelas yang dipilih.', 'warning');
