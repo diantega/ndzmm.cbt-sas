@@ -5343,6 +5343,13 @@
       document.body.classList.remove('printing-custom-area');
     });
 
+    function normalizeClassToken(val) {
+      let str = String(val || '').trim().toLowerCase();
+      str = str.replace(/^(kelas|kls)\.?\s*/i, '').trim();
+      const romanMap = { 'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6' };
+      return romanMap[str] || str;
+    }
+    
     function normalizeStudentRecord(s) {
       return {
         StudentID: s.StudentID || s.student_id || s.id || '',
@@ -5351,6 +5358,7 @@
         FullName: s.FullName || s.full_name || s.nama || '',
         ClassID: s.ClassID || s.class_id || '',
         ClassName: s.ClassName || s.class_name || s.kelas || '',
+        GradeLevel: s.GradeLevel || s.grade_level || '',
         Username: s.Username || s.username || s.NIS || s.nis || ''
       };
     }
@@ -5359,19 +5367,49 @@
       const allStudents = (STATE.master.students || []).map(normalizeStudentRecord);
       if (!clsId || String(clsId).trim() === '') return allStudents;
 
-      const targetId = String(clsId).trim();
+      const targetStudents = filterStudentsByClassId(clsId);
       const selectedClsObj = (STATE.master.classes || []).find(
         c => String(c.ClassID || c.class_id || c.id).trim() === targetId
       );
-      const targetName = selectedClsObj
-        ? String(selectedClsObj.ClassName || selectedClsObj.class_name || '').trim().toLowerCase()
-        : '';
+
+      const targetNames = new Set();
+      const targetTokens = new Set();
+
+      if (selectedClsObj) {
+        const cName = String(selectedClsObj.ClassName || selectedClsObj.class_name || '').trim().toLowerCase();
+        const cLevel = String(selectedClsObj.GradeLevel || selectedClsObj.grade_level || '').trim().toLowerCase();
+        if (cName) {
+          targetNames.add(cName);
+          targetTokens.add(normalizeClassToken(cName));
+        }
+        if (cLevel) {
+          targetTokens.add(normalizeClassToken(cLevel));
+        }
+      }
+
+      // Ambil juga teks dari <option> yang sedang dipilih sebagai cadangan pencocokan
+      const selectEl = document.getElementById('printCardClassSelect');
+      if (selectEl && selectEl.selectedIndex > 0) {
+        const optText = selectEl.options[selectEl.selectedIndex].text.split('(')[0].trim().toLowerCase();
+        if (optText) {
+          targetNames.add(optText);
+          targetTokens.add(normalizeClassToken(optText));
+        }
+      }
 
       return allStudents.filter(s => {
         const sClassId = String(s.ClassID || '').trim();
         const sClassName = String(s.ClassName || '').trim().toLowerCase();
-        return (sClassId !== '' && sClassId === targetId) ||
-               (targetName !== '' && sClassName === targetName);
+        const sToken = normalizeClassToken(sClassName || s.GradeLevel);
+
+        // 1. Cocok berdasarkan ClassID persis
+        if (sClassId !== '' && sClassId === targetId) return true;
+        // 2. Cocok berdasarkan nama kelas persis (case-insensitive)
+        if (sClassName !== '' && targetNames.has(sClassName)) return true;
+        // 3. Cocok berdasarkan normalisasi nama/tingkat kelas (misal "Kelas 1" == "1" == "I")
+        if (sToken !== '' && targetTokens.has(sToken)) return true;
+
+        return false;
       });
     }
 
@@ -5610,7 +5648,7 @@
       const clsId = document.getElementById('genPassClassSelect').value;
       const mode = document.getElementById('genPassModeSelect').value;
 
-      const targetStudents = STATE.master.students.filter(s => {
+      const targetStudents = filterStudentsByClassId(clsId);
         if (!clsId) return true;
         const selectedClsObj = STATE.master.classes.find(c => String(c.ClassID) === String(clsId));
         const matchId = String(s.ClassID).trim() === String(clsId).trim();
