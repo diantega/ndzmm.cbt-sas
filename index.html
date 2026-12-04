@@ -5346,34 +5346,41 @@
     function normalizeClassToken(val) {
       let str = String(val || '').trim().toLowerCase();
       str = str.replace(/^(kelas|kls)\.?\s*/i, '').trim();
-      const romanMap = { 'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6' };
-      return romanMap[str] || str;
+      const compact = str.replace(/[\s\-_]+/g, '');
+      const romanMap = {
+        'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6',
+        'ia': '1a', 'ib': '1b', 'iia': '2a', 'iib': '2b',
+        'iiia': '3a', 'iiib': '3b', 'iva': '4a', 'ivb': '4b',
+        'va': '5a', 'vb': '5b', 'via': '6a', 'vib': '6b'
+      };
+      return romanMap[compact] || compact;
     }
     
     function normalizeStudentRecord(s) {
       return {
-        StudentID: s.StudentID || s.student_id || s.id || '',
-        NIS: s.NIS || s.nis || '',
-        NISN: s.NISN || s.nisn || '-',
-        FullName: s.FullName || s.full_name || s.nama || '',
-        ClassID: s.ClassID || s.class_id || '',
-        ClassName: s.ClassName || s.class_name || s.kelas || '',
-        GradeLevel: s.GradeLevel || s.grade_level || '',
-        Username: s.Username || s.username || s.NIS || s.nis || ''
+        StudentID: String(s.StudentID || s.student_id || s.id || '').trim(),
+        NIS: String(s.NIS || s.nis || '').trim(),
+        NISN: String(s.NISN || s.nisn || '-').trim(),
+        FullName: String(s.FullName || s.full_name || s.nama || '').trim(),
+        ClassID: String(s.ClassID || s.class_id || '').trim(),
+        ClassName: String(s.ClassName || s.class_name || s.kelas || '').trim(),
+        GradeLevel: String(s.GradeLevel || s.grade_level || '').trim(),
+        Username: String(s.Username || s.username || s.NIS || s.nis || '').trim()
       };
     }
 
-    function filterStudentsByClassId(clsId) {
+    function filterStudentsByClassId(clsId, sourceSelectId = '') {
       const allStudents = (STATE.master.students || []).map(normalizeStudentRecord);
-      if (!clsId || String(clsId).trim() === '') return allStudents;
+      const targetId = String(clsId || '').trim();
+      if (!targetId) return allStudents;
 
-      const targetId = String(clsId).trim();
+      const targetIdLower = targetId.toLowerCase();
       const selectedClsObj = (STATE.master.classes || []).find(
-        c => String(c.ClassID || c.class_id || c.id).trim() === targetId
+        c => String(c.ClassID || c.class_id || c.id || '').trim().toLowerCase() === targetIdLower
       );
 
-      const targetNames = new Set();
-      const targetTokens = new Set();
+      const targetNames = new Set([targetIdLower]);
+      const targetTokens = new Set([normalizeClassToken(targetIdLower)]);
 
       if (selectedClsObj) {
         const cName = String(selectedClsObj.ClassName || selectedClsObj.class_name || '').trim().toLowerCase();
@@ -5387,28 +5394,33 @@
         }
       }
 
-      const selectEl = document.getElementById('printCardClassSelect') || document.getElementById('genPassClassSelect');
-      if (selectEl && selectEl.selectedIndex > 0) {
-        const optText = selectEl.options[selectEl.selectedIndex].text.split('(')[0].trim().toLowerCase();
-        if (optText) {
-          targetNames.add(optText);
-          targetTokens.add(normalizeClassToken(optText));
+      // Ambil teks dari dropdown spesifik yang sedang digunakan (jika tersedia)
+      if (sourceSelectId) {
+        const selectEl = document.getElementById(sourceSelectId);
+        if (selectEl && selectEl.selectedIndex > 0) {
+          const optText = selectEl.options[selectEl.selectedIndex].text.split('(')[0].trim().toLowerCase();
+          if (optText) {
+            targetNames.add(optText);
+            targetTokens.add(normalizeClassToken(optText));
+          }
         }
       }
 
       return allStudents.filter(s => {
-        const sClassId = String(s.ClassID || '').trim();
-        const sClassName = String(s.ClassName || '').trim().toLowerCase();
+        const sClassId = s.ClassID.toLowerCase();
+        const sClassName = s.ClassName.toLowerCase();
         const sToken = normalizeClassToken(sClassName || s.GradeLevel);
 
-        if (sClassId !== '' && sClassId === targetId) return true;
+        // 1. Cocok berdasarkan ClassID (case-insensitive)
+        if (sClassId !== '' && sClassId === targetIdLower) return true;
+        // 2. Cocok berdasarkan nama kelas persis
         if (sClassName !== '' && targetNames.has(sClassName)) return true;
+        // 3. Cocok berdasarkan token normalisasi (I == 1, Kelas I == I, dll)
         if (sToken !== '' && targetTokens.has(sToken)) return true;
 
         return false;
       });
     }
-
     async function generateExamCardsPreview() {
       // 1. Jika data master siswa di memori masih kosong, muat ulang dari server terlebih dahulu
       if (!STATE.master.students || STATE.master.students.length === 0) {
@@ -5417,7 +5429,7 @@
 
       const clsSelect = document.getElementById('printCardClassSelect');
       const clsId = clsSelect ? clsSelect.value : '';
-      const list = filterStudentsByClassId(clsId);
+      const list = filterStudentsByClassId(clsId, 'printCardClassSelect');
 
       if (list.length === 0) {
         const totalAll = (STATE.master.students || []).length;
@@ -5538,7 +5550,7 @@
       const examId = document.getElementById('printAttExamSelect').value;
       const clsId = document.getElementById('printAttClassSelect').value;
       const ex = STATE.master.exams.find(e => String(e.ExamID) === String(examId));
-      const list = filterStudentsByClassId(clsId);
+      const list = filterStudentsByClassId(clsId, 'printAttClassSelect');
       if (list.length === 0) {
         showToast('Tidak ada data siswa pada kelas terpilih.', 'warning');
         return;
@@ -5643,6 +5655,7 @@
     async function handleGenerateStudentPasswords() {
       const clsId = document.getElementById('genPassClassSelect').value;
       const mode = document.getElementById('genPassModeSelect').value;
+      const targetStudents = filterStudentsByClassId(clsId, 'genPassClassSelect');
 
       const targetStudents = filterStudentsByClassId(clsId);
 
