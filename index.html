@@ -2302,7 +2302,21 @@
           throw new Error(error.message || 'Gagal terhubung ke server Supabase.');
         }
 
-        return data;
+        // Normalisasi balasan: kadang RPC mengembalikan string JSON atau array berisi 1 objek
+        let result = data;
+        if (typeof result === 'string') {
+          try { result = JSON.parse(result); } catch (e) { /* biarkan apa adanya */ }
+        }
+        if (Array.isArray(result) && result.length === 1 && typeof result[0] === 'object') {
+          result = result[0];
+        }
+        if (result && typeof result === 'object' && result.cbt_api && typeof result.cbt_api === 'object') {
+          result = result.cbt_api;
+        }
+        if (result === null || result === undefined) {
+          throw new Error('Server tidak mengembalikan data untuk aksi "' + funcName + '". Pastikan fungsi SQL cbt_api sudah dibuat dan mengembalikan JSON.');
+        }
+        return result;
       } catch (err) {
         const msg = (err && err.message) ? err.message : String(err);
         showToast(msg, 'error');
@@ -2675,18 +2689,35 @@
       e.preventDefault();
       const username = document.getElementById('loginUsername').value.trim();
       const password = document.getElementById('loginPassword').value.trim();
-      const res = await callBackend('loginUser', [{ username, password }], 'Memverifikasi akun...');
-      if (!res.success) {
-        showToast(res.message, 'error');
-        return;
+      const btn = e.target.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await callBackend('loginUser', [{ username, password }], 'Memverifikasi akun...');
+
+        if (!res || res.success !== true) {
+          showToast((res && res.message) ? res.message : 'Login gagal. Periksa username dan password Anda.', 'error');
+          return;
+        }
+        if (!res.session || !res.session.token) {
+          showToast('Server tidak mengirim data sesi (session.token). Periksa fungsi loginUser pada cbt_api.', 'error');
+          console.error('Respons loginUser tidak valid:', res);
+          return;
+        }
+
+        STATE.token = res.session.token;
+        STATE.session = res.session;
+        STATE.settings = res.settings || {};
+        localStorage.setItem('CBT_PRO_SESSION_TOKEN', STATE.token);
+        try { applySchoolBranding(); } catch (err) { console.error('applySchoolBranding:', err); }
+        showToast('Selamat datang, ' + (STATE.session.FullName || username) + '!', 'success');
+        routeByRole();
+      } catch (err) {
+        // Pesan error sudah ditampilkan oleh callBackend; log untuk debugging
+        console.error('Login error:', err);
+      } finally {
+        if (btn) btn.disabled = false;
       }
-      STATE.token = res.session.token;
-      STATE.session = res.session;
-      STATE.settings = res.settings || {};
-      localStorage.setItem('CBT_PRO_SESSION_TOKEN', STATE.token);
-      applySchoolBranding();
-      showToast('Selamat datang, ' + STATE.session.FullName + '!', 'success');
-      routeByRole();
     }
 
     async function handleLogout() {
@@ -2717,6 +2748,7 @@
 
     function routeByRole() {
       document.getElementById('loginView').classList.add('hidden');
+      if (STATE.session && STATE.session.Role) STATE.session.Role = String(STATE.session.Role).trim().toUpperCase();
       if (STATE.session.Role === 'GURU' || STATE.session.Role === 'ADMIN') {
         document.getElementById('studentDashboardView').classList.add('hidden');
         document.getElementById('examRunnerView').classList.add('hidden');
