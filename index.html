@@ -2763,6 +2763,10 @@
         loadMonitoringData();
       } else if (tabId === 'tabTokenRelease') {
         loadTokenReleaseDashboard();
+      } else if (tabId === 'tabPrintAdmin') {
+        if (!STATE.master.students || STATE.master.students.length === 0) {
+          refreshTeacherData();
+        }
       }
     }
 
@@ -5339,21 +5343,55 @@
       document.body.classList.remove('printing-custom-area');
     });
 
+    function normalizeStudentRecord(s) {
+      return {
+        StudentID: s.StudentID || s.student_id || s.id || '',
+        NIS: s.NIS || s.nis || '',
+        NISN: s.NISN || s.nisn || '-',
+        FullName: s.FullName || s.full_name || s.nama || '',
+        ClassID: s.ClassID || s.class_id || '',
+        ClassName: s.ClassName || s.class_name || s.kelas || '',
+        Username: s.Username || s.username || s.NIS || s.nis || ''
+      };
+    }
+
     function filterStudentsByClassId(clsId) {
-      if (!clsId) return STATE.master.students;
-      const selectedClsObj = STATE.master.classes.find(c => String(c.ClassID) === String(clsId));
-      return STATE.master.students.filter(s => {
-        const matchId = String(s.ClassID).trim() === String(clsId).trim();
-        const matchName = selectedClsObj && String(s.ClassName).trim().toLowerCase() === String(selectedClsObj.ClassName).trim().toLowerCase();
-        return matchId || matchName;
+      const allStudents = (STATE.master.students || []).map(normalizeStudentRecord);
+      if (!clsId || String(clsId).trim() === '') return allStudents;
+
+      const targetId = String(clsId).trim();
+      const selectedClsObj = (STATE.master.classes || []).find(
+        c => String(c.ClassID || c.class_id || c.id).trim() === targetId
+      );
+      const targetName = selectedClsObj
+        ? String(selectedClsObj.ClassName || selectedClsObj.class_name || '').trim().toLowerCase()
+        : '';
+
+      return allStudents.filter(s => {
+        const sClassId = String(s.ClassID || '').trim();
+        const sClassName = String(s.ClassName || '').trim().toLowerCase();
+        return (sClassId !== '' && sClassId === targetId) ||
+               (targetName !== '' && sClassName === targetName);
       });
     }
 
-    function generateExamCardsPreview() {
-      const clsId = document.getElementById('printCardClassSelect').value;
+    async function generateExamCardsPreview() {
+      // 1. Jika data master siswa di memori masih kosong, muat ulang dari server terlebih dahulu
+      if (!STATE.master.students || STATE.master.students.length === 0) {
+        await refreshTeacherData();
+      }
+
+      const clsSelect = document.getElementById('printCardClassSelect');
+      const clsId = clsSelect ? clsSelect.value : '';
       const list = filterStudentsByClassId(clsId);
+
       if (list.length === 0) {
-        showToast('Tidak ada data siswa untuk dicetak.', 'warning');
+        const totalAll = (STATE.master.students || []).length;
+        if (totalAll === 0) {
+          showToast('Data siswa masih kosong di database. Silakan isi di menu Data Siswa terlebih dahulu.', 'warning');
+        } else {
+          showToast('Tidak ada data siswa pada kelas yang dipilih. Coba pilih "-- Semua Kelas --".', 'warning');
+        }
         return;
       }
 
@@ -5377,7 +5415,7 @@
 
         const qrContainerId = `qrCard_${idx}_${Date.now()}`;
         const qrContent = [
-          `KARTU LOGIN UJIAN SAS CBT`,
+          `KARTU LOGIN COMPUTER BASED TEST`,
           `${s.SCHOOL_NAME || 'SD NEGERI 1 PANDAK'}`,
           `-------------------------`,
           `Nama     : ${st.FullName}`,
