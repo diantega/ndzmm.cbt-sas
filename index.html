@@ -4312,9 +4312,9 @@
             <label>Jumlah Soal Diambil</label>
             <input type="number" id="mdlExCount" class="form-control" value="${ex.QuestionCount || 20}" min="1">
           </div>
-          <div class="form-group">
+          <div class="form-group" style="display: none;">
             <label>Token Ujian (Kosongkan jika tanpa token)</label>
-            <input type="text" id="mdlExToken" class="form-control" value="${escapeHtml(ex.Token || '')}">
+            <input type="hidden" id="mdlExToken" class="form-control" value="${escapeHtml(ex.Token || '******')}">
           </div>
           <div class="form-group">
             <label>Batas Maksimal Percobaan Siswa</label>
